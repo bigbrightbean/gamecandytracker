@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>Candy Game</title>
+  <title>Candy Tracker Game</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -14,7 +14,7 @@
   <!-- 🟩 HEADER -->
   <!-- ===================================================== -->
   <header>
-    <h1>🍭 Candy Game</h1>
+    <h1>🍭 Candy Tracker Game</h1>
     <div class="button-row">
       <button id="shuffleBtn">Shuffle</button>
       <button id="prevWordBtn">← Previous</button>
@@ -22,6 +22,11 @@
       <button id="mainMenuBtn">Back to Main Menu</button>
       <button id="shuffleTrackBtn">🔄 Shuffle Track</button>
       <button id="shortTrackBtn">🍬 Short Track</button>
+      <select id="themeSelector" title="Change the theme"></select>
+      <button id="goBtn" class="tool-btn" title="Player rolls exactly the number that reaches the nearest special tile">GO!</button>
+      <button id="getItBtn" class="tool-btn" title="Player gets a 5 or 6">GET IT</button>
+      <button id="missBtn" class="tool-btn" title="Player gets a 2 or 3">MISS</button>
+      <button id="peekBtn" class="tool-btn" title="See the number the player will roll">PEEK</button>
     </div>
   </header>
 
@@ -44,10 +49,24 @@
       <div id="diceRow">
         <div id="turnBadge"><span id="turnEmoji">🐰</span><span id="turnText">'s turn</span></div>
         <div id="dice" class="dice off"></div>
-        <div id="legend">
-          <div>🔥 +1</div>
-          <div>⚡ +2</div>
-          <div>🌈 +3</div>
+        <div id="legend" title="Tap to flip">
+          <div class="flip-inner">
+            <div class="flip-front">
+              <div>🔥 +1</div>
+              <div>⚡ +2</div>
+              <div>🌈 +3</div>
+              <div>🚀 +1…+5</div>
+              <span class="flip-hint">↻ tap</span>
+            </div>
+            <div class="flip-back">
+              <div class="how-title">🎲 Land on it to hop:</div>
+              <div>🔥 Hot Hop: <b>+1</b> step</div>
+              <div>⚡ Zoom: <b>+2</b> steps</div>
+              <div>🌈 Rainbow Ride: <b>+3</b></div>
+              <div>🚀 Rocket: <b>+1 to +5</b></div>
+              <div>🏆 First to the end wins!</div>
+            </div>
+          </div>
         </div>
         <button id="endGameBtn" title="End the race now">END<br>GAME</button>
       </div>

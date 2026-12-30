@@ -850,6 +850,7 @@ const FIRE_RATE    = 0.20   // 🔥 ~20% of road tiles → HOT HOP 1 tile forwar
 const ZAP_RATE     = 0.17   // ⚡ ~17% of road tiles → ZOOM 2 tiles forward
 const RAINBOW_RATE = 0.14   // 🌈 ~14% of road tiles → RAINBOW RIDE 3 tiles forward
 const FIRE_JUMP    = 1
+const ROCKET_RARE   = true   // 🚀 least common: 2–3 on a long track, 1–2 on a short one
 const ZAP_JUMP     = 2
 const RAINBOW_JUMP = 3
 
@@ -858,7 +859,7 @@ const RAINBOW_JUMP = 3
 const STEP_MS = 460         // time to hop one tile
 
 const animalEmojis = ["🐨","🐰","🐱","🐶","🐻","🐼","🐷","🐮","🦊","🐯"]
-const candyEmojis  = ["🍬","🍭","🍫","🍩","🧁","🍪"]
+let candyEmojis    = ["🍬","🍭","🍫","🍩","🧁","🍪"]
 const candyColors  = ["#ff8fc7","#ffb86b","#ffe66d","#8be38b","#7cc8ff","#c9a2ff","#ff6fb3"]
 
 /* ===================== */
@@ -1054,7 +1055,11 @@ function buildTrack(){
     for(let k = from; k <= to; k++) a.push(k)
     return a.sort(()=>Math.random() - 0.5)
   }
-  let n = 0, want = Math.max(1, Math.round(roadCount * RAINBOW_RATE))
+  /* 🚀 rarest of all: 2–3 on a long track, 1–2 on a short track */
+  let n = 0, want = shortTrack ? 1 + Math.floor(Math.random()*2) : 2 + Math.floor(Math.random()*2)
+  shuffled(3, last - 7).forEach(k=>{ if(n < want && free(k)){ specialAt[k] = "rocket"; n++ } })
+  shuffled(3, last - 7).forEach(k=>{ if(n < want && !specialAt[k]){ specialAt[k] = "rocket"; n++ } })
+  n = 0; want = Math.max(1, Math.round(roadCount * RAINBOW_RATE))
   shuffled(3, last - 5).forEach(k=>{ if(n < want && free(k)){ specialAt[k] = "rainbow"; n++ } })
   n = 0; want = Math.max(2, Math.round(roadCount * ZAP_RATE))
   shuffled(3, last - 3).forEach(k=>{ if(n < want && free(k)){ specialAt[k] = "zap"; n++ } })
@@ -1085,7 +1090,7 @@ function buildTrack(){
             div.classList.add("special", specialAt[k])
             const icon = document.createElement("span")
             icon.className = "special-icon"
-            icon.textContent = { fire:"🔥", zap:"⚡", rainbow:"🌈" }[specialAt[k]]
+            icon.textContent = { fire:"🔥", zap:"⚡", rainbow:"🌈", rocket:"🚀" }[specialAt[k]]
             icon.style.animationDelay = (-Math.random()*2) + "s"
             div.appendChild(icon)
           }
@@ -1097,14 +1102,7 @@ function buildTrack(){
         div.classList.add("grass")
         div.style.setProperty("--td", (-Math.random()*4) + "s")
 
-        if(Math.random() < 0.26){
-          const span = document.createElement("span")
-          span.className = "deco"
-          span.textContent = pick(candyEmojis)
-          span.style.animationDuration = (1.6 + Math.random()*1.6) + "s"
-          span.style.animationDelay = (-Math.random()*2) + "s"
-          div.appendChild(span)
-        }
+        if(Math.random() < 0.26) addDeco(div)
       }
 
       racetrack.appendChild(div)
@@ -1234,6 +1232,7 @@ function disableDice(){
 dice.onclick = ()=>{
   if(diceState !== "ready") return
   diceState = "rolling"
+  refreshTools()
   dice.className = "dice"
   turnText.textContent = "'s turn"
   rollDice()
@@ -1245,7 +1244,8 @@ dice.onclick = ()=>{
 /* ===================================================== */
 
 function chooseRoll(p){
-  return 1 + Math.floor(Math.random()*6)      // fair dice, every number equally likely
+  if(plannedRoll != null) return plannedRoll     // chosen by GO! / GET IT / MISS / PEEK
+  return computeRoll(p)
 }
 
 
@@ -1493,7 +1493,8 @@ function coverField(el){
 const SPECIALS = {
   fire:    { icon:"🔥", title:"HOT HOP!",      steps:FIRE_JUMP,    fx:"fire",    burst:["🔥","✨","🔥"] },
   zap:     { icon:"⚡", title:"ZOOM!",         steps:ZAP_JUMP,     fx:"zap",     burst:["⚡","✨","⚡"] },
-  rainbow: { icon:"🌈", title:"RAINBOW RIDE!", steps:RAINBOW_JUMP, fx:"rainbow", burst:["🌈","🍭","✨","🍬"] }
+  rainbow: { icon:"🌈", title:"RAINBOW RIDE!", steps:RAINBOW_JUMP, fx:"rainbow", burst:["🌈","🍭","✨","🍬"] },
+  rocket:  { icon:"🚀", title:"SWEET ROCKET!", steps:"?",          fx:"rocket",  burst:["🚀","🍭","⭐","🍬"], line:"Where will you land?" }
 }
 
 async function specialPopup(type){
@@ -1505,7 +1506,7 @@ async function specialPopup(type){
     <div class="sp-box sp-${s.fx}">
       <div class="sp-icon">${s.icon}</div>
       <div class="sp-title">${s.title}</div>
-      <div class="sp-steps"><span class="sp-num">+${s.steps}</span> step${s.steps === 1 ? "" : "s"}</div>
+      <div class="sp-steps">${s.line ? s.line : `<span class="sp-num">+${s.steps}</span> step${s.steps === 1 ? "" : "s"}`}</div>
     </div>`
   fieldOverlay.classList.add("show")
 
@@ -1798,6 +1799,7 @@ async function moveTurn(p, steps){
     await wait(250)
     if(special === "fire") await fireBonus(p)
     else if(special === "zap") await zapBonus(p)
+    else if(special === "rocket") await rocketBonus(p)
     else await rainbowBonus(p)
   }
 
@@ -1846,6 +1848,7 @@ async function finishPlayer(p){
       q.rank = finishedPlayers.length
     })
     gameOver = true
+  refreshTools()
     showRankingPopup()
   }
 }
@@ -1883,6 +1886,7 @@ document.getElementById("endGameBtn").onclick = ()=>{
   if(!confirm("End the race now? The animal closest to the 🏆 wins!")) return
 
   gameOver = true
+  refreshTools()
   disableDice()
 
   players
@@ -1913,6 +1917,7 @@ function endTurn(){
 
   disableDice()
   updateTurnUI()
+  resetRoundTools()
 
   isBoardLocked = false
   currentIndex = (currentIndex + 1) % words.length
@@ -1926,6 +1931,7 @@ function newRace(){
   buildTrack()
   placeCars()
   disableDice()
+  resetRoundTools()
   setFace(dice, 1)
   updateTurnUI()
   isBoardLocked = false
@@ -1967,12 +1973,252 @@ setInterval(()=>{
 }, 300)
 
 
+
+/* ===================================================== */
+/* 🎨 50 NEW CANDY / TREAT LAND THEMES + the original     */
+/* ===================================================== */
+
+const THEMES = [{"key": "candy", "icon": "🍭", "name": "Candy Game", "bt": "#fff7fc", "bb": "#f5f9ff", "g1": "#fef9ff", "g2": "#e0f7ff", "c": ["#4db8ff", "#ff6fb3", "#b266ff", "#ffec66"], "hb": "#ff6fb3", "fx": "twinkle", "an": "squish", "bg": ["🍭", "🍬"], "deco": ["🍬", "🍭", "🍫", "🍩", "🧁", "🍪", "🍬", "🍭"]}, {"key": "gumdrop", "icon": "👑", "name": "Gumdrop Kingdom", "bt": "#fff0f6", "bb": "#f3e8ff", "g1": "#ffe3f1", "g2": "#e6d4ff", "c": ["#ff5fa2", "#8e6bff", "#2fd3a6", "#ffd23f"], "hb": "#8e6bff", "fx": "twinkle", "an": "jelly", "bg": ["🍬", "👑"], "deco": ["👑", "🍬", "🏰", "🍭", "💎", "🎀", "🍬", "⭐"]}, {"key": "lollipop", "icon": "🍭", "name": "Lollipop Forest", "bt": "#e8ffe8", "bb": "#fff0fb", "g1": "#e5ffe0", "g2": "#ffe0f3", "c": ["#ff4d8d", "#ff9f1c", "#2ec4b6", "#9b5de5"], "hb": "#2ec4b6", "fx": "twinkle", "an": "sway", "bg": ["🍭", "🌳"], "deco": ["🍭", "🍭", "🌳", "🍬", "🌸", "🦋", "🍃", "🍭"]}, {"key": "cottoncandy", "icon": "☁️", "name": "Cotton Candy Clouds", "bt": "#e8f4ff", "bb": "#ffeaf6", "g1": "#ffffff", "g2": "#ffd9ef", "c": ["#7fd1ff", "#ff9ed2", "#c6a6ff", "#fff3a6"], "hb": "#7fb6ff", "fx": "drift", "an": "float", "bg": ["☁️", "💭"], "deco": ["☁️", "🎈", "🌈", "🍥", "🪁", "🕊️", "🦋", "⭐"]}, {"key": "chocriver", "icon": "🍫", "name": "Chocolate River", "bt": "#fff1e0", "bb": "#f5e1c8", "g1": "#d7a77a", "g2": "#a8704a", "c": ["#6d3b1f", "#ff7aa8", "#ffcf6b", "#5ec8c8"], "hb": "#8d5524", "fx": "shimmer", "an": "bob", "bg": ["🍫", "🍓"], "deco": ["🍫", "🍓", "🍌", "🍩", "🥜", "🍪", "🍫", "🍮"]}, {"key": "gingerbread", "icon": "🍪", "name": "Gingerbread Village", "bt": "#fff1dc", "bb": "#f9e0c0", "g1": "#f3c58f", "g2": "#d99a56", "c": ["#c0562b", "#ffffff", "#ff4d6d", "#4caf50"], "hb": "#c0562b", "fx": "twinkle", "an": "sway", "bg": ["🍪", "🏠"], "deco": ["🍪", "🏠", "🎄", "⛄", "🍬", "🔔", "🧁", "⭐"]}, {"key": "sherbet", "icon": "🍧", "name": "Rainbow Sherbet Hills", "bt": "#fff0e6", "bb": "#eaf8ff", "g1": "#ffe0cc", "g2": "#ffc9dc", "c": ["#ff9a5c", "#ff6fb3", "#7fd1ff", "#9be37a"], "hb": "#ff8a5c", "fx": "pulse", "an": "hop", "bg": ["🍧", "🍨"], "deco": ["🍧", "🍨", "🍦", "🍓", "🍊", "🍋", "🍇", "🍧"]}, {"key": "marshmallow", "icon": "⛰️", "name": "Marshmallow Mountain", "bt": "#f3f6ff", "bb": "#ffffff", "g1": "#ffffff", "g2": "#e8ecff", "c": ["#ffa3c9", "#a3d4ff", "#ffe08a", "#c8f0b8"], "hb": "#8aa4ff", "fx": "drift", "an": "bob", "bg": ["⛰️", "☁️"], "deco": ["⛰️", "🏔️", "☁️", "❄️", "🦙", "🌨️", "🍥", "⭐"]}, {"key": "sugarplum", "icon": "🏰", "name": "Sugar Plum Palace", "bt": "#f6ecff", "bb": "#ffeef7", "g1": "#efe0ff", "g2": "#ffd9f0", "c": ["#a45de0", "#ff6fb3", "#ffd166", "#58c9d9"], "hb": "#a45de0", "fx": "twinkle", "an": "float", "bg": ["🏰", "💜"], "deco": ["🏰", "👑", "🍇", "💜", "🎀", "🍬", "🌟", "🦢"]}, {"key": "jellybean", "icon": "🫘", "name": "Jellybean Jungle", "bt": "#eaffea", "bb": "#fff6e0", "g1": "#d8ffd0", "g2": "#fff0c2", "c": ["#ff4d4d", "#ffd93d", "#4cd964", "#5ac8fa"], "hb": "#4cd964", "fx": "twinkle", "an": "bounce", "bg": ["🫘", "🌴"], "deco": ["🌴", "🦜", "🫘", "🍬", "🦋", "🌺", "🐒", "🍭"]}, {"key": "licorice", "icon": "🍬", "name": "Licorice Lane", "bt": "#f2f0ff", "bb": "#fff0f5", "g1": "#e8e4f8", "g2": "#d4cdf2", "c": ["#3b3355", "#ff5c8a", "#ffffff", "#7c5cff"], "hb": "#5c4b8a", "fx": "pulse", "an": "swing", "bg": ["🍬", "🎩"], "deco": ["🍬", "🎩", "🎪", "🎠", "🦄", "🎡", "🍭", "🎈"]}, {"key": "caramel", "icon": "🍯", "name": "Caramel Canyon", "bt": "#fff2d6", "bb": "#ffe3b3", "g1": "#ffd68a", "g2": "#e8a53c", "c": ["#c77b1e", "#ffefb0", "#ff7b54", "#7a4a1e"], "hb": "#d4861e", "fx": "shimmer", "an": "sway", "bg": ["🍯", "🍮"], "deco": ["🍯", "🍮", "🌵", "🐪", "🏜️", "🍬", "🧈", "🌞"]}, {"key": "candycane", "icon": "🎄", "name": "Candy Cane Lane", "bt": "#e8f6ff", "bb": "#fff3f3", "g1": "#f8fcff", "g2": "#ffe3e3", "c": ["#e53935", "#ffffff", "#43a047", "#e53935"], "hb": "#e53935", "fx": "drift", "an": "swing", "bg": ["🎄", "🍬"], "deco": ["🎄", "🍬", "⛄", "🎁", "🔔", "🍭", "⭐", "🦌"]}, {"key": "bubblegum", "icon": "🫧", "name": "Bubblegum Bay", "bt": "#ffe5f4", "bb": "#e1f6ff", "g1": "#ffc2e6", "g2": "#ff9fd2", "c": ["#ff4fa3", "#7fd8ff", "#ffffff", "#c79bff"], "hb": "#ff4fa3", "fx": "rise", "an": "float", "bg": ["🫧", "🎈"], "deco": ["🫧", "🎈", "🐠", "🐙", "🐬", "🐚", "🍬", "⭐"]}, {"key": "honeyhive", "icon": "🍯", "name": "Honey Hive Hills", "bt": "#fffbe0", "bb": "#fff0c2", "g1": "#ffe680", "g2": "#ffc93c", "c": ["#ffb300", "#6d4c1f", "#fff3b0", "#ff8f00"], "hb": "#f9a825", "fx": "twinkle", "an": "bounce", "bg": ["🍯", "🐝"], "deco": ["🐝", "🍯", "🌻", "🌼", "🐞", "🦋", "🌷", "🍯"]}, {"key": "sprinklesky", "icon": "🌈", "name": "Sprinkle Sky", "bt": "#e6f4ff", "bb": "#fff0fb", "g1": "#ffffff", "g2": "#f0f7ff", "c": ["#ff595e", "#ffca3a", "#8ac926", "#1982c4"], "hb": "#6a4c93", "fx": "shimmer", "an": "float", "bg": ["🌈", "✨"], "deco": ["🌈", "☁️", "✨", "⭐", "🎈", "🦋", "🍬", "🌟"]}, {"key": "cupcake", "icon": "🧁", "name": "Cupcake Castle", "bt": "#fff0f5", "bb": "#fff8e1", "g1": "#ffe0ec", "g2": "#ffd0e0", "c": ["#ff6fb3", "#ffe66d", "#7cd6ff", "#b388ff"], "hb": "#ff6fb3", "fx": "pulse", "an": "jelly", "bg": ["🧁", "🍒"], "deco": ["🧁", "🍒", "🏰", "🎂", "🍓", "🎀", "🍰", "⭐"]}, {"key": "donutisland", "icon": "🍩", "name": "Donut Island", "bt": "#e0f7ff", "bb": "#fff3e0", "g1": "#ffe8c4", "g2": "#ffcf99", "c": ["#ff6fb3", "#6ed3ff", "#ffd34d", "#8e5bff"], "hb": "#ff7ab8", "fx": "shimmer", "an": "bob", "bg": ["🍩", "🌴"], "deco": ["🍩", "🌴", "🏝️", "🥥", "🍦", "🍩", "🐚", "🍍"]}, {"key": "strawberry", "icon": "🍓", "name": "Strawberry Fields", "bt": "#fff0f0", "bb": "#f0fff0", "g1": "#ffd6d6", "g2": "#ffb3b3", "c": ["#e53a4f", "#7bc043", "#ff8fa3", "#ffd6a5"], "hb": "#e53a4f", "fx": "twinkle", "an": "hop", "bg": ["🍓", "🌿"], "deco": ["🍓", "🍓", "🌿", "🐝", "🦋", "🌸", "🍰", "🍓"]}, {"key": "lemondrop", "icon": "🍋", "name": "Lemon Drop Lake", "bt": "#fffde0", "bb": "#e0f7ff", "g1": "#fff7a8", "g2": "#ffe55c", "c": ["#ffd400", "#7fd8ff", "#b6e86b", "#ffffff"], "hb": "#f2c200", "fx": "rise", "an": "bounce", "bg": ["🍋", "💧"], "deco": ["🍋", "🦆", "💧", "🌼", "🐸", "🍃", "🥤", "🍋"]}, {"key": "mintmoon", "icon": "🌙", "name": "Mint Choc Moon", "bt": "#e0fff4", "bb": "#d2f5e8", "g1": "#c8f5e4", "g2": "#9fe8cc", "c": ["#3fd0a8", "#6d4c3a", "#ffffff", "#a8f0d8"], "hb": "#2fb88f", "fx": "twinkle", "an": "float", "bg": ["🌙", "⭐"], "deco": ["🌙", "⭐", "🚀", "🛸", "🍫", "🌟", "🪐", "🍬"]}, {"key": "starburst", "icon": "⭐", "name": "Starburst Galaxy", "bt": "#ede7ff", "bb": "#ffe9f6", "g1": "#e8e0ff", "g2": "#d4c6ff", "c": ["#ff4fa3", "#ffb400", "#00c2ff", "#7c4dff"], "hb": "#7c4dff", "fx": "twinkle", "an": "spin", "bg": ["⭐", "🪐"], "deco": ["⭐", "🌟", "💫", "🪐", "🚀", "☄️", "🛸", "🌙"]}, {"key": "gummybear", "icon": "🐻", "name": "Gummy Bear Land", "bt": "#fff0e6", "bb": "#eaffea", "g1": "#ffe3cc", "g2": "#ffcfa3", "c": ["#ff5252", "#ffa726", "#9ccc65", "#ffee58"], "hb": "#ff7043", "fx": "twinkle", "an": "jelly", "bg": ["🐻", "🍬"], "deco": ["🐻", "🍬", "🍭", "🧸", "🍓", "🍯", "🌈", "🐻"]}, {"key": "burger", "icon": "🍔", "name": "Burger Land", "bt": "#fff1d6", "bb": "#ffe8d0", "g1": "#ffe2a8", "g2": "#ffc76b", "c": ["#e53935", "#fdd835", "#7cb342", "#8d5524"], "hb": "#e53935", "fx": "pulse", "an": "bounce", "bg": ["🍔", "🍟"], "deco": ["🍔", "🍟", "🥤", "🥬", "🍅", "🧀", "🌭", "🍔"]}, {"key": "fries", "icon": "🍟", "name": "Fry Fields", "bt": "#fff9d9", "bb": "#ffe9d9", "g1": "#ffeb99", "g2": "#ffd54f", "c": ["#ffca28", "#e53935", "#ffffff", "#fb8c00"], "hb": "#e53935", "fx": "shimmer", "an": "hop", "bg": ["🍟", "🥤"], "deco": ["🍟", "🍟", "🥤", "🍔", "🧂", "🍅", "🍦", "🍟"]}, {"key": "pizzaplanet", "icon": "🍕", "name": "Pizza Planet", "bt": "#fff0e0", "bb": "#ffe0d0", "g1": "#ffd9a8", "g2": "#ffb86b", "c": ["#d84315", "#ffd54f", "#66bb6a", "#ffffff"], "hb": "#d84315", "fx": "twinkle", "an": "spin", "bg": ["🍕", "🍅"], "deco": ["🍕", "🍅", "🧀", "🍄", "🫒", "🌿", "🚀", "🍕"]}, {"key": "tacotown", "icon": "🌮", "name": "Taco Town", "bt": "#fff4d6", "bb": "#e8f9e0", "g1": "#ffe9a0", "g2": "#ffd45c", "c": ["#ff7043", "#7cb342", "#ffd54f", "#e53935"], "hb": "#ef6c00", "fx": "twinkle", "an": "bounce", "bg": ["🌮", "🌶️"], "deco": ["🌮", "🌯", "🌶️", "🧀", "🥑", "🍅", "🌽", "🌮"]}, {"key": "hotdog", "icon": "🌭", "name": "Hot Dog Hill", "bt": "#fff0e6", "bb": "#fffbe0", "g1": "#ffd9b3", "g2": "#ffb877", "c": ["#e53935", "#ffd600", "#8d5524", "#ffffff"], "hb": "#e53935", "fx": "pulse", "an": "swing", "bg": ["🌭", "🥤"], "deco": ["🌭", "🥤", "🍟", "🍔", "🧅", "🍅", "🎈", "🌭"]}, {"key": "nuggets", "icon": "🍗", "name": "Nugget Nation", "bt": "#fff5dc", "bb": "#ffeacf", "g1": "#ffe2a1", "g2": "#ffc861", "c": ["#ff9800", "#e53935", "#ffd54f", "#8d6e63"], "hb": "#fb8c00", "fx": "shimmer", "an": "hop", "bg": ["🍗", "🍟"], "deco": ["🍗", "🍟", "🥤", "🥗", "🍯", "🍔", "🧂", "🍗"]}, {"key": "sushi", "icon": "🍣", "name": "Sushi Roll Road", "bt": "#eaf6ff", "bb": "#fff0f0", "g1": "#ffffff", "g2": "#ffe4e4", "c": ["#ff7a7a", "#4caf50", "#ffffff", "#ffb74d"], "hb": "#26a69a", "fx": "twinkle", "an": "bob", "bg": ["🍣", "🍙"], "deco": ["🍣", "🍙", "🍤", "🥢", "🐟", "🍱", "🍡", "🍣"]}, {"key": "ramen", "icon": "🍜", "name": "Ramen Rally", "bt": "#fff2dd", "bb": "#ffe6cc", "g1": "#ffe0b0", "g2": "#ffc678", "c": ["#ff7043", "#ffd54f", "#8bc34a", "#ffffff"], "hb": "#ef6c00", "fx": "pulse", "an": "jelly", "bg": ["🍜", "🥢"], "deco": ["🍜", "🥢", "🍥", "🥚", "🌶️", "🍲", "🧅", "🍜"]}, {"key": "parlour", "icon": "🍦", "name": "Ice Cream Parlour", "bt": "#fff0f5", "bb": "#e8f9ff", "g1": "#ffe1ee", "g2": "#d2f0ff", "c": ["#ff7aa8", "#7fd1ff", "#fff3a6", "#c6a6ff"], "hb": "#ff7aa8", "fx": "twinkle", "an": "jelly", "bg": ["🍦", "🍨"], "deco": ["🍦", "🍨", "🍧", "🍒", "🍓", "🥜", "🍪", "🍦"]}, {"key": "milkshake", "icon": "🥤", "name": "Milkshake Mile", "bt": "#ffeef4", "bb": "#fff9e6", "g1": "#ffd6e5", "g2": "#ffb8d2", "c": ["#ff6fa5", "#8be0ff", "#ffe066", "#b19cff"], "hb": "#ff6fa5", "fx": "rise", "an": "bob", "bg": ["🥤", "🍓"], "deco": ["🥤", "🍓", "🍒", "🍦", "🥛", "🍌", "🍫", "🥤"]}, {"key": "pancake", "icon": "🥞", "name": "Pancake Plaza", "bt": "#fff3dc", "bb": "#ffe8c9", "g1": "#ffe0a8", "g2": "#f5b86a", "c": ["#d68a2e", "#ffd54f", "#ff6f91", "#7a4a1e"], "hb": "#d68a2e", "fx": "twinkle", "an": "hop", "bg": ["🥞", "🍯"], "deco": ["🥞", "🍯", "🍓", "🧈", "🥛", "🍌", "🫐", "🥞"]}, {"key": "popcorn", "icon": "🍿", "name": "Popcorn Palace", "bt": "#fff7d6", "bb": "#ffe9e0", "g1": "#fff1a8", "g2": "#ffe066", "c": ["#e53935", "#ffffff", "#e53935", "#ffd600"], "hb": "#e53935", "fx": "pulse", "an": "bounce", "bg": ["🍿", "🎬"], "deco": ["🍿", "🎬", "🎟️", "🥤", "🎪", "🍫", "⭐", "🍿"]}, {"key": "pretzel", "icon": "🥨", "name": "Pretzel Paradise", "bt": "#fff1dc", "bb": "#e8f3ff", "g1": "#ffe0b8", "g2": "#e8b27a", "c": ["#a86a2b", "#ffffff", "#ffd54f", "#4fc3f7"], "hb": "#a86a2b", "fx": "shimmer", "an": "swing", "bg": ["🥨", "🧀"], "deco": ["🥨", "🧀", "🥖", "🍺", "🥐", "🥨", "🌭", "🥨"]}, {"key": "waffle", "icon": "🧇", "name": "Waffle World", "bt": "#fff3d9", "bb": "#ffeccf", "g1": "#ffdf9a", "g2": "#f0b45a", "c": ["#d9902f", "#ff6f91", "#fff3b0", "#7a4a1e"], "hb": "#d9902f", "fx": "twinkle", "an": "bob", "bg": ["🧇", "🍓"], "deco": ["🧇", "🍓", "🍯", "🧈", "🍦", "🍌", "🫐", "🧇"]}, {"key": "sandwich", "icon": "🥪", "name": "Sandwich Street", "bt": "#f1ffe6", "bb": "#fff6d9", "g1": "#e6f7c8", "g2": "#cfeb98", "c": ["#8bc34a", "#ff7043", "#ffd54f", "#8d6e63"], "hb": "#8bc34a", "fx": "twinkle", "an": "hop", "bg": ["🥪", "🥬"], "deco": ["🥪", "🥬", "🍅", "🧀", "🥓", "🥒", "🥖", "🥪"]}, {"key": "cookiecorner", "icon": "🍪", "name": "Cookie Corner", "bt": "#fff2e0", "bb": "#ffe9d0", "g1": "#f5d2a0", "g2": "#e0a868", "c": ["#8d5524", "#ffd54f", "#ff6f91", "#ffffff"], "hb": "#a0652a", "fx": "twinkle", "an": "jelly", "bg": ["🍪", "🥛"], "deco": ["🍪", "🥛", "🍫", "🧁", "🍩", "🍪", "🎂", "🍪"]}, {"key": "smoothie", "icon": "🥭", "name": "Smoothie Shack", "bt": "#fff9d9", "bb": "#e8ffe8", "g1": "#ffeaa0", "g2": "#ffcf5c", "c": ["#ff8f00", "#8bc34a", "#e91e63", "#7e57c2"], "hb": "#ff8f00", "fx": "rise", "an": "float", "bg": ["🥭", "🍓"], "deco": ["🥭", "🍓", "🥝", "🍍", "🍌", "🫐", "🥤", "🍑"]}, {"key": "birthday", "icon": "🎂", "name": "Birthday Cake Bash", "bt": "#fff0f5", "bb": "#fff9db", "g1": "#ffe0ee", "g2": "#ffd0e0", "c": ["#ff6fb3", "#ffd54f", "#4fc3f7", "#9ccc65"], "hb": "#ec407a", "fx": "twinkle", "an": "bounce", "bg": ["🎂", "🎈"], "deco": ["🎂", "🎈", "🎁", "🎉", "🕯️", "🧁", "🎊", "🍰"]}, {"key": "balloons", "icon": "🎈", "name": "Party Balloon Land", "bt": "#e8f4ff", "bb": "#fff0fb", "g1": "#fff8d9", "g2": "#ffe6f3", "c": ["#ff5252", "#448aff", "#ffd740", "#69f0ae"], "hb": "#448aff", "fx": "drift", "an": "float", "bg": ["🎈", "🎉"], "deco": ["🎈", "🎈", "🎉", "🎊", "🎁", "🪅", "🎀", "🎈"]}, {"key": "factory", "icon": "🏭", "name": "Candy Factory", "bt": "#e8f0ff", "bb": "#fff1f7", "g1": "#e4ecf7", "g2": "#cddaf0", "c": ["#ff4f8b", "#27c1d9", "#ffc41f", "#8a5cf5"], "hb": "#27a0d9", "fx": "pulse", "an": "bounce", "bg": ["🏭", "🍬"], "deco": ["🏭", "🍬", "🍭", "⚙️", "📦", "🚚", "🍫", "🍬"]}, {"key": "unicorn", "icon": "🦄", "name": "Unicorn Sprinkles", "bt": "#f6ecff", "bb": "#e8f9ff", "g1": "#f3e6ff", "g2": "#e0f0ff", "c": ["#ff6fd8", "#7ee0ff", "#ffe36e", "#b690ff"], "hb": "#b36bff", "fx": "shimmer", "an": "float", "bg": ["🦄", "🌈"], "deco": ["🦄", "🌈", "✨", "💖", "☁️", "🦋", "🍭", "⭐"]}, {"key": "watermelon", "icon": "🍉", "name": "Watermelon Beach", "bt": "#e9ffe9", "bb": "#fff0f0", "g1": "#ffd0d0", "g2": "#ff9fb0", "c": ["#ff4d6d", "#2e7d32", "#ffffff", "#212121"], "hb": "#e53a4f", "fx": "shimmer", "an": "bounce", "bg": ["🍉", "🏖️"], "deco": ["🍉", "🏖️", "🌴", "🍦", "⛱️", "🐚", "🍍", "🍉"]}, {"key": "bananasplit", "icon": "🍌", "name": "Banana Split Bay", "bt": "#fffbd9", "bb": "#ffeef0", "g1": "#fff3a0", "g2": "#ffe14d", "c": ["#ffd600", "#ff6fa5", "#6d4c3a", "#ffffff"], "hb": "#f2c200", "fx": "twinkle", "an": "jelly", "bg": ["🍌", "🍨"], "deco": ["🍌", "🍨", "🍫", "🍒", "🍓", "🥜", "🍦", "🍌"]}, {"key": "toffee", "icon": "🍎", "name": "Toffee Apple Orchard", "bt": "#ffeceb", "bb": "#f3ffe6", "g1": "#ffc9c0", "g2": "#ff9a8d", "c": ["#d32f2f", "#7cb342", "#ffd54f", "#8d5524"], "hb": "#d32f2f", "fx": "twinkle", "an": "hop", "bg": ["🍎", "🍯"], "deco": ["🍎", "🍏", "🍯", "🍬", "🐛", "🌳", "🍂", "🍎"]}, {"key": "grapesoda", "icon": "🍇", "name": "Grape Soda Springs", "bt": "#f3e8ff", "bb": "#e8f4ff", "g1": "#e6d4ff", "g2": "#cdb0ff", "c": ["#7e3ff2", "#ff6fb3", "#7fd8ff", "#ffe066"], "hb": "#7e3ff2", "fx": "rise", "an": "bob", "bg": ["🍇", "🫧"], "deco": ["🍇", "🫧", "🥤", "🍬", "🦋", "🍭", "🌟", "🍇"]}, {"key": "pineapple", "icon": "🍍", "name": "Pineapple Paradise", "bt": "#fff8d0", "bb": "#e0fff2", "g1": "#fff08a", "g2": "#ffd93d", "c": ["#ffc400", "#2fbf71", "#ff7043", "#ffffff"], "hb": "#f2a900", "fx": "shimmer", "an": "sway", "bg": ["🍍", "🌴"], "deco": ["🍍", "🌴", "🥥", "🍹", "🐚", "🌺", "🦜", "🍍"]}, {"key": "candyfactory", "icon": "🌈", "name": "Rainbow Candy Works", "bt": "#fff0fb", "bb": "#e8f6ff", "g1": "#fffdf0", "g2": "#fff0ff", "c": ["#ff5c8a", "#ffb703", "#06d6a0", "#118ab2"], "hb": "#e0399a", "fx": "twinkle", "an": "pulse", "bg": ["🌈", "🍬"], "deco": ["🌈", "🍬", "🍭", "🍫", "🍩", "🧁", "🍪", "🍡"]}, {"key": "popsicle", "icon": "🍡", "name": "Popsicle Pier", "bt": "#e6f9ff", "bb": "#fff0f4", "g1": "#d9f4ff", "g2": "#ffd9e6", "c": ["#29b6f6", "#ff6f91", "#ffd54f", "#66bb6a"], "hb": "#29b6f6", "fx": "rise", "an": "bob", "bg": ["🍡", "🌊"], "deco": ["🍡", "🍧", "🌊", "🐚", "🦀", "🏖️", "🍉", "🍡"]}]
+
+/* 🍰 30 MORE THEMES */
+THEMES.push(...[{"key": "mochi", "icon": "🍡", "name": "Mochi Meadow", "bt": "#fff0f6", "bb": "#f0fff4", "g1": "#ffe3ef", "g2": "#e6ffe9", "c": ["#ff8fb8", "#8be3a0", "#ffffff", "#ffd27f"], "hb": "#ff8fb8", "fx": "twinkle", "an": "jelly", "bg": ["🍡", "🌸"], "deco": ["🍡", "🌸", "🍵", "🐰", "🎋", "🍙", "🍥", "🍡"]}, {"key": "peanut", "icon": "🥜", "name": "Peanut Butter Park", "bt": "#fff4dc", "bb": "#ffeacc", "g1": "#f3d9a6", "g2": "#e0b878", "c": ["#b9772f", "#ff6f91", "#ffd54f", "#6fb7e8"], "hb": "#b9772f", "fx": "twinkle", "an": "hop", "bg": ["🥜", "🍯"], "deco": ["🥜", "🍞", "🍯", "🍓", "🐿️", "🌳", "🥛", "🥜"]}, {"key": "jamjar", "icon": "🫙", "name": "Jam Jar Jungle", "bt": "#ffecef", "bb": "#f2ffe8", "g1": "#ffc9d2", "g2": "#ff9fb0", "c": ["#d81b60", "#7e57c2", "#ff8f00", "#43a047"], "hb": "#d81b60", "fx": "twinkle", "an": "sway", "bg": ["🍓", "🫙"], "deco": ["🫙", "🍓", "🍇", "🍑", "🍒", "🌿", "🦋", "🫙"]}, {"key": "brownie", "icon": "🍫", "name": "Brownie Badlands", "bt": "#fff0e2", "bb": "#f3dcc6", "g1": "#d9a77a", "g2": "#a97142", "c": ["#5d3a1a", "#ff8fa3", "#ffe0a3", "#8fd3c8"], "hb": "#7b4a25", "fx": "shimmer", "an": "sway", "bg": ["🍫", "🌵"], "deco": ["🍫", "🍰", "🌵", "🥜", "🍪", "🏜️", "🥛", "🍫"]}, {"key": "pudding", "icon": "🍮", "name": "Pudding Planet", "bt": "#fff6d6", "bb": "#ffe6d0", "g1": "#ffe9a3", "g2": "#ffc965", "c": ["#f9a825", "#6d4c41", "#ff7aa8", "#ffffff"], "hb": "#f9a825", "fx": "pulse", "an": "jelly", "bg": ["🍮", "🪐"], "deco": ["🍮", "🪐", "⭐", "🚀", "🍒", "🌙", "🍯", "🍮"]}, {"key": "swissroll", "icon": "🍰", "name": "Swiss Roll Street", "bt": "#fff1f5", "bb": "#fff8e1", "g1": "#ffe0e9", "g2": "#ffd0dc", "c": ["#ff6f91", "#8d5524", "#fff3b0", "#ffffff"], "hb": "#ff6f91", "fx": "twinkle", "an": "bounce", "bg": ["🍰", "🍓"], "deco": ["🍰", "🍓", "🧁", "🎂", "🍒", "🍫", "🥛", "🍰"]}, {"key": "meringue", "icon": "🏔️", "name": "Meringue Mountains", "bt": "#f4f6ff", "bb": "#fff5fa", "g1": "#ffffff", "g2": "#f0eaff", "c": ["#ffb3d1", "#b3d9ff", "#ffe9a8", "#d7c4ff"], "hb": "#9b8cff", "fx": "drift", "an": "sway", "bg": ["🏔️", "☁️"], "deco": ["🏔️", "☁️", "🍥", "❄️", "🦙", "⛷️", "🍬", "⭐"]}, {"key": "macaron", "icon": "🧁", "name": "Macaron Market", "bt": "#fff0f7", "bb": "#effff8", "g1": "#ffe6f1", "g2": "#ddfff0", "c": ["#ff9ac1", "#9be8c8", "#c7a8ff", "#ffe08a"], "hb": "#ff7eb3", "fx": "twinkle", "an": "float", "bg": ["🧁", "🎀"], "deco": ["🧁", "🎀", "🌸", "🍬", "🥐", "☕", "🍓", "🧁"]}, {"key": "fudge", "icon": "🍫", "name": "Fudge Falls", "bt": "#fff1e6", "bb": "#e7f6ff", "g1": "#e9c9a8", "g2": "#c99567", "c": ["#6d3b1f", "#ff9a5c", "#ffd27f", "#5bc0de"], "hb": "#8b5a2b", "fx": "rise", "an": "bob", "bg": ["🍫", "💧"], "deco": ["🍫", "💧", "🌿", "🦆", "🍪", "🌈", "🍮", "🍫"]}, {"key": "taffy", "icon": "🍬", "name": "Taffy Pull Town", "bt": "#ffeaf3", "bb": "#e8f7ff", "g1": "#ffd0e6", "g2": "#ffb3d6", "c": ["#ff5fa2", "#4dc3ff", "#ffe34d", "#7be07b"], "hb": "#ff5fa2", "fx": "pulse", "an": "jelly", "bg": ["🍬", "🎪"], "deco": ["🍬", "🎪", "🎡", "🎈", "🍭", "🎠", "🍿", "🍬"]}, {"key": "butterscotch", "icon": "🍯", "name": "Butterscotch Bay", "bt": "#fff6d6", "bb": "#e1f6ff", "g1": "#ffe39a", "g2": "#ffc94d", "c": ["#e69500", "#4fc3f7", "#fff3b0", "#8d6e63"], "hb": "#e69500", "fx": "shimmer", "an": "bob", "bg": ["🍯", "🌊"], "deco": ["🍯", "🐚", "🦀", "⛵", "🌴", "🍦", "🐠", "🍯"]}, {"key": "rockcandy", "icon": "💎", "name": "Rock Candy Caves", "bt": "#eef0ff", "bb": "#f7ecff", "g1": "#e2e6ff", "g2": "#d0d4ff", "c": ["#7c8cff", "#ff7ac8", "#5ee0d0", "#ffe27a"], "hb": "#6f7cff", "fx": "twinkle", "an": "spin", "bg": ["💎", "⛏️"], "deco": ["💎", "⛏️", "🪨", "🔷", "💠", "⭐", "🍬", "💎"]}, {"key": "fizzy", "icon": "🏜️", "name": "Fizzy Sherbet Desert", "bt": "#fff4dc", "bb": "#ffe9ef", "g1": "#ffeabf", "g2": "#ffcf99", "c": ["#ff7b54", "#ff5fa2", "#ffd23f", "#3fc1c9"], "hb": "#ff7b54", "fx": "shimmer", "an": "sway", "bg": ["🌵", "🍋"], "deco": ["🌵", "🐪", "🍋", "🍊", "🌞", "🍧", "🦎", "🌵"]}, {"key": "sodapop", "icon": "🥤", "name": "Soda Pop Springs", "bt": "#e6fbff", "bb": "#fff0f6", "g1": "#cdf3ff", "g2": "#aee8fa", "c": ["#22b8cf", "#ff6b9d", "#ffd43b", "#94d82d"], "hb": "#22b8cf", "fx": "rise", "an": "bounce", "bg": ["🥤", "🫧"], "deco": ["🥤", "🫧", "🍒", "🍋", "🧊", "🍊", "🍬", "🥤"]}, {"key": "rootbeer", "icon": "🍺", "name": "Root Beer Float River", "bt": "#fff3e3", "bb": "#f3ebff", "g1": "#f1d5b5", "g2": "#d9b087", "c": ["#6b3e26", "#ffffff", "#ff7aa8", "#ffd27f"], "hb": "#8a5030", "fx": "rise", "an": "float", "bg": ["🥤", "🍦"], "deco": ["🥤", "🍦", "🫧", "🍒", "🦆", "🌿", "🍪", "🥤"]}, {"key": "lemonade", "icon": "🍋", "name": "Lemonade Stand Street", "bt": "#fffbd6", "bb": "#fff0e0", "g1": "#fff7a8", "g2": "#ffe96a", "c": ["#ffd400", "#ff8fa3", "#7fd8ff", "#a6e22e"], "hb": "#f2c200", "fx": "twinkle", "an": "hop", "bg": ["🍋", "🧊"], "deco": ["🍋", "🧊", "🥤", "🍓", "🌞", "🏠", "🐝", "🍋"]}, {"key": "hotchoc", "icon": "☕", "name": "Hot Chocolate Hills", "bt": "#fff1e8", "bb": "#e9f3ff", "g1": "#f1d3bd", "g2": "#dcae8c", "c": ["#7a4529", "#ff6f6f", "#ffffff", "#8fd1ff"], "hb": "#9b5b34", "fx": "drift", "an": "sway", "bg": ["☕", "❄️"], "deco": ["☕", "🍫", "🧁", "⛄", "🎄", "🍪", "🧣", "☕"]}, {"key": "smores", "icon": "🔥", "name": "S'mores Camp", "bt": "#fff1dc", "bb": "#e8f0ff", "g1": "#ffd9ae", "g2": "#f2b073", "c": ["#8d5524", "#ffffff", "#5d3a1a", "#ff8f00"], "hb": "#d2691e", "fx": "twinkle", "an": "pulse", "bg": ["🔥", "⛺"], "deco": ["🔥", "⛺", "🍫", "🌲", "🌙", "🎒", "🪵", "🍪"]}, {"key": "cereal", "icon": "🥣", "name": "Cereal Bowl Kingdom", "bt": "#fff7dc", "bb": "#e8f8ff", "g1": "#ffefb3", "g2": "#ffd966", "c": ["#ff7043", "#ffca28", "#66bb6a", "#42a5f5"], "hb": "#ff7043", "fx": "twinkle", "an": "bounce", "bg": ["🥣", "🥛"], "deco": ["🥣", "🥛", "🍓", "🍌", "🌾", "🐮", "☀️", "🥣"]}, {"key": "toaster", "icon": "🍞", "name": "Toaster Town", "bt": "#fff6e4", "bb": "#ffeed6", "g1": "#ffe2ae", "g2": "#f0bd72", "c": ["#d28a2e", "#ff6f61", "#ffe082", "#8d6e63"], "hb": "#d28a2e", "fx": "shimmer", "an": "hop", "bg": ["🍞", "🧈"], "deco": ["🍞", "🧈", "🍯", "🥚", "🥓", "🍓", "☕", "🍞"]}, {"key": "dumpling", "icon": "🥟", "name": "Dumpling Dale", "bt": "#fff3e6", "bb": "#eaf6ff", "g1": "#fff0d9", "g2": "#ffe0b5", "c": ["#ef6c00", "#43a047", "#ffffff", "#e53935"], "hb": "#ef6c00", "fx": "pulse", "an": "jelly", "bg": ["🥟", "🥢"], "deco": ["🥟", "🥢", "🍜", "🍵", "🏮", "🥡", "🍚", "🥟"]}, {"key": "curry", "icon": "🍛", "name": "Curry Corner", "bt": "#fff2d6", "bb": "#ffe9d6", "g1": "#ffe1a1", "g2": "#ffbf5c", "c": ["#e65100", "#ffd54f", "#66bb6a", "#ffffff"], "hb": "#e65100", "fx": "twinkle", "an": "bounce", "bg": ["🍛", "🌶️"], "deco": ["🍛", "🌶️", "🍚", "🥭", "🫓", "🍋", "🌿", "🍛"]}, {"key": "kebab", "icon": "🍢", "name": "Kebab Kingdom", "bt": "#fff0e3", "bb": "#f2ffe8", "g1": "#ffd9b8", "g2": "#ffb77a", "c": ["#e53935", "#ffb300", "#7cb342", "#8d5524"], "hb": "#e53935", "fx": "pulse", "an": "swing", "bg": ["🍢", "🏰"], "deco": ["🍢", "🏰", "🌶️", "🍅", "🧅", "🥙", "🍋", "🍢"]}, {"key": "bagel", "icon": "🥯", "name": "Bagel Boulevard", "bt": "#fff4e2", "bb": "#eaf4ff", "g1": "#f6dcb1", "g2": "#e5b872", "c": ["#c58a3a", "#ffffff", "#ff7a90", "#7ab8e8"], "hb": "#c58a3a", "fx": "twinkle", "an": "bob", "bg": ["🥯", "🧀"], "deco": ["🥯", "🧀", "🥓", "🥚", "🍅", "☕", "🥐", "🥯"]}, {"key": "nacho", "icon": "🧀", "name": "Nacho Nation", "bt": "#fff6d0", "bb": "#ffeee0", "g1": "#ffe680", "g2": "#ffc93c", "c": ["#ff9800", "#e53935", "#7cb342", "#ffd600"], "hb": "#ff9800", "fx": "pulse", "an": "bounce", "bg": ["🧀", "🌶️"], "deco": ["🧀", "🌶️", "🌽", "🥑", "🍅", "🌮", "🫘", "🧀"]}, {"key": "churro", "icon": "🍩", "name": "Churro Cove", "bt": "#fff1e3", "bb": "#e6f7ff", "g1": "#ffdcae", "g2": "#f2b472", "c": ["#d2691e", "#ff6f91", "#ffe082", "#5ec4e8"], "hb": "#d2691e", "fx": "shimmer", "an": "hop", "bg": ["🍩", "🌴"], "deco": ["🍩", "🍫", "🌴", "🐚", "🥥", "🍦", "🏖️", "🍩"]}, {"key": "onionring", "icon": "🧅", "name": "Onion Ring Road", "bt": "#fff6dd", "bb": "#ffeeda", "g1": "#ffe7a8", "g2": "#ffd06b", "c": ["#ef9a00", "#e53935", "#7cb342", "#ffffff"], "hb": "#ef9a00", "fx": "twinkle", "an": "spin", "bg": ["🧅", "🍔"], "deco": ["🧅", "🍔", "🍟", "🥤", "🍅", "🥬", "🧂", "🧅"]}, {"key": "boba", "icon": "🧋", "name": "Boba Bubble Town", "bt": "#f6ecff", "bb": "#ffeef4", "g1": "#eadcff", "g2": "#d5bcff", "c": ["#8e5bd6", "#ff7eb6", "#4d3a2e", "#ffe08a"], "hb": "#8e5bd6", "fx": "rise", "an": "float", "bg": ["🧋", "🫧"], "deco": ["🧋", "🫧", "🍓", "🥭", "🍵", "🧊", "🍡", "🧋"]}, {"key": "cheesecake", "icon": "🍰", "name": "Cheesecake Cliffs", "bt": "#fff9e0", "bb": "#ffeef2", "g1": "#fff0b3", "g2": "#ffdf80", "c": ["#f4b942", "#e53a4f", "#ffffff", "#7a4a1e"], "hb": "#e0a020", "fx": "twinkle", "an": "sway", "bg": ["🍰", "🍓"], "deco": ["🍰", "🍓", "🍒", "🫐", "🍯", "🌊", "🦅", "🍰"]}, {"key": "applepie", "icon": "🥧", "name": "Apple Pie Plains", "bt": "#ffeee8", "bb": "#f1ffe6", "g1": "#ffd4b0", "g2": "#f2a56d", "c": ["#c0392b", "#8bc34a", "#ffd54f", "#8d5524"], "hb": "#c0392b", "fx": "sway", "an": "sway", "bg": ["🥧", "🍎"], "deco": ["🥧", "🍎", "🍏", "🌳", "🍂", "🐿️", "🍦", "🥧"]}])
+
+const DECO_ANIM = {
+  squish:"candySquish", sway:"decoSway", bob:"decoBob", float:"decoFloat", hop:"decoHop",
+  jelly:"decoJelly", pulse:"decoPulse", spin:"decoSpin", swing:"decoSwing", bounce:"decoBounce"
+}
+
+let activeTheme = THEMES[0]
+
+function themeShade(hex, f){
+  const n = parseInt(hex.slice(1), 16)
+  let r = n>>16, g = (n>>8)&255, b = n&255
+  const m = f<0 ? 0 : 255, t = Math.abs(f)
+  r = Math.round(r + (m-r)*t); g = Math.round(g + (m-g)*t); b = Math.round(b + (m-b)*t)
+  return "#" + ((1<<24) + (r<<16) + (g<<8) + b).toString(16).slice(1)
+}
+
+function emojiTile(e){
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><text x='22' y='62' font-size='44' opacity='0.22'>${e[0]}</text><text x='94' y='132' font-size='44' opacity='0.22'>${e[1]}</text></svg>`
+  return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`
+}
+
+function addDeco(div){
+  const span = document.createElement("span")
+  span.className = "deco"
+  span.textContent = pick(candyEmojis)
+  span.style.animationDuration = (1.6 + Math.random()*1.6) + "s"
+  span.style.animationDelay = (-Math.random()*2) + "s"
+  div.appendChild(span)
+}
+
+function redecorate(){
+  document.querySelectorAll(".tile.grass").forEach(div=>{
+    div.querySelectorAll(".deco").forEach(d=>d.remove())
+    if(Math.random() < 0.26) addDeco(div)
+  })
+}
+
+function applyTheme(key){
+  const t = THEMES.find(x=>x.key === key) || THEMES[0]
+  activeTheme = t
+  candyEmojis = t.deco
+  const st = document.documentElement.style
+  st.setProperty("--bg1", t.bt)
+  st.setProperty("--bg2", t.bb)
+  st.setProperty("--bgpat", emojiTile(t.bg))
+  st.setProperty("--bgmove", ["240px 160px","-240px 160px","0 -200px","200px 0"][t.key.length % 4])
+  st.setProperty("--g1", t.g1)
+  st.setProperty("--g2", t.g2)
+  st.setProperty("--gbd", themeShade(t.g2, -0.05))
+  t.c.forEach((c,i)=>st.setProperty("--c" + i, c))
+  st.setProperty("--hb", t.hb)
+  st.setProperty("--hbd", themeShade(t.hb, -0.3))
+  st.setProperty("--acc1", themeShade(t.hb, 0.55))
+  st.setProperty("--acc2", t.hb)
+  st.setProperty("--txt", themeShade(t.hb, -0.45))
+  st.setProperty("--decoanim", DECO_ANIM[t.an])
+  racetrack.dataset.fx = t.fx
+  redecorate()
+}
+
+const themeSelector = document.getElementById("themeSelector")
+THEMES.forEach(t=>{
+  const o = document.createElement("option")
+  o.value = t.key
+  o.textContent = t.icon + " " + t.name
+  themeSelector.appendChild(o)
+})
+themeSelector.onchange = ()=>applyTheme(themeSelector.value)
+
+/* ===================================================== */
+/* 🔄 TAP THE POINTS BOX → it flips to show how to score  */
+/* ===================================================== */
+
+const legendBox = document.getElementById("legend")
+legendBox.onclick = ()=>legendBox.classList.toggle("flipped")
+
+/* ===================================================== */
+/* 🎯 GO! / GET IT / MISS / PEEK (moderator tools)       */
+/* ===================================================== */
+
+let forceRoll = null        // "go" | "get" | "miss" | null
+let plannedRoll = null
+let peekShown = false
+
+const goBtn   = document.getElementById("goBtn")
+const getBtn  = document.getElementById("getItBtn")
+const missBtn = document.getElementById("missBtn")
+const peekBtn = document.getElementById("peekBtn")
+
+const SPECIAL_ICON = { fire:"🔥", zap:"⚡", rainbow:"🌈", rocket:"🚀" }
+
+function landingIndex(p, n){
+  return Math.min(trackPath.length - 1, p.position + n)
+}
+
+/* GO!     = the exact roll that reaches the nearest special tile ahead (or the finish)
+   GET IT  = 5 or 6 (preferring the one that lands on a special tile / the finish)
+   MISS    = 2 or 3 (preferring the one that stays off special tiles)                  */
+function computeRoll(p){
+  const last = trackPath.length - 1
+  const rnd = a => a[Math.floor(Math.random()*a.length)]
+  if(forceRoll === "go"){
+    let target = last
+    for(let k = p.position + 1; k < last; k++){ if(specialAt[k]){ target = k; break } }
+    return Math.max(1, Math.min(6, target - p.position))
+  }
+  if(forceRoll === "get"){
+    const good = [5,6].filter(n=>{ const k = landingIndex(p,n); return k >= last || specialAt[k] })
+    return rnd(good.length ? good : [5,6])
+  }
+  if(forceRoll === "miss"){
+    const plain = [2,3].filter(n=>{ const k = landingIndex(p,n); return k < last && !specialAt[k] })
+    return rnd(plain.length ? plain : [2,3])
+  }
+  return 1 + Math.floor(Math.random()*6)      // fair dice
+}
+
+function refreshTools(){
+  const usable = gameStarted && !gameOver && diceState !== "rolling"
+  ;[goBtn, getBtn, missBtn, peekBtn].forEach(b=>b.disabled = !usable)
+  const btns = { go:goBtn, get:getBtn, miss:missBtn }
+  Object.keys(btns).forEach(k=>{
+    btns[k].classList.toggle("armed", forceRoll === k)
+    btns[k].classList.toggle("muted", forceRoll !== null && forceRoll !== k)
+  })
+  if(peekShown && plannedRoll != null){
+    const p = players[currentPlayer]
+    const k = p ? landingIndex(p, plannedRoll) : 0
+    const last = trackPath.length - 1
+    const icon = k >= last ? "🏆" : (SPECIAL_ICON[specialAt[k]] || "")
+    peekBtn.textContent = "🎲 " + plannedRoll + (icon ? " ➜ " + icon : "")
+  }else{
+    peekBtn.textContent = "PEEK"
+  }
+}
+
+function resetRoundTools(){
+  forceRoll = null
+  plannedRoll = null
+  peekShown = false
+  refreshTools()
+}
+
+function setForce(mode){
+  if(!gameStarted || gameOver || diceState === "rolling") return
+  forceRoll = forceRoll === mode ? null : mode
+  plannedRoll = (forceRoll || peekShown) ? computeRoll(players[currentPlayer]) : null
+  refreshTools()
+}
+
+goBtn.onclick   = ()=>setForce("go")
+getBtn.onclick  = ()=>setForce("get")
+missBtn.onclick = ()=>setForce("miss")
+peekBtn.onclick = ()=>{
+  if(!gameStarted || gameOver || diceState === "rolling") return
+  if(peekShown){ peekShown = false; refreshTools(); return }    // press again = hide
+  if(plannedRoll == null) plannedRoll = computeRoll(players[currentPlayer])
+  peekShown = true
+  refreshTools()
+}
+
+/* ===================================================== */
+/* 🚀 ROCKET — rare lucky dip: sweets light up, then BOOM */
+/* ===================================================== */
+
+const ROCKET_OFFSETS = [1, 2, 3, 4, 5]
+const sweetLights = ["#ff6fb3","#4db8ff","#b266ff","#ffec66","#8be38b","#ff924c"]
+
+async function rocketBonus(p){
+
+  const last = trackPath.length - 1
+  const here = p.position
+  const keys = []
+  for(let o = 1; o <= 5; o++) if(here + o <= last) keys.push(here + o)
+  const target = pick(ROCKET_OFFSETS.map(o => here + o).filter(k => k <= last))
+
+  await specialPopup("rocket")
+
+  const colourOf = k => sweetLights[(k - here) % sweetLights.length]
+  const light = async (k, ms, pop = true) => {
+    const t = tileEls[trackPath[k].key]
+    t.style.setProperty("--lc", colourOf(k))
+    t.classList.add("candylight")
+    if(pop){
+      const c = tileCenter(k)
+      fxAt(c.x + (Math.random()*24 - 12), c.y - 26, "pop-emoji small", 800, pick(candyEmojis))
+    }
+    await wait(ms)
+    t.classList.remove("candylight")
+  }
+
+  /* 🍬 two sweet runs: up the road and back */
+  for(let run = 0; run < 2; run++){
+    for(const k of keys) await light(k, 110)
+    for(const k of [...keys].reverse()) await light(k, 110)
+  }
+
+  /* 🎲 random flashes, slowing down, then the winner */
+  let prev = -1
+  for(let i = 0; i < 7; i++){
+    let k
+    do{ k = pick(keys) }while(keys.length > 1 && (k === prev || k === target))
+    prev = k
+    await light(k, 170 + i*60)
+  }
+
+  const tt = tileEls[trackPath[target].key]
+  tt.style.setProperty("--lc", "#ffd23f")
+  tt.classList.add("candylight", "cl-final")
+  const off = target - here
+  const c = tileCenter(target)
+  const tag = fxAt(c.x, c.y - 70, "move-tag", 1800, "+" + off)
+  burstEmoji(tt, ["🍭","🍬","⭐","🚀"], 16)
+  await wait(1300)
+
+  /* 🚀 fly there, hopping forward with a rocket underneath */
+  const rocket = document.createElement("span")
+  rocket.className = "under-rocket"
+  rocket.textContent = "🚀"
+  p.el.appendChild(rocket)
+  while(p.position < target){
+    await stepTo(p, p.position + 1, 300)
+  }
+  rocket.remove()
+  tt.classList.remove("candylight", "cl-final")
+  tag.remove()
+  if(off >= 3) candyRain(1800)
+}
+
 /* ===================================================== */
 /* 🚀 INIT */
 /* ===================================================== */
 
 loadWord(words[currentIndex])
 initPlayerPopup()
+applyTheme("candy")
+refreshTools()
 
 /* =========================================================================== */
 /* 🍭 CANDY RACE ENGINE END */

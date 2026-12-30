@@ -22,20 +22,37 @@ h1 {
 }
 .button-row {
   margin-top: 5px;
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
 }
-.button-row button {
-  background-color: #3ecf5b;
+.button-row button, .button-row select {
+  box-sizing: border-box;
+  height: 46px;
+  background-color: var(--hb, #3ecf5b);
   color: white;
   border: none;
   border-radius: 15px;
-  padding: 12px 22px;
+  padding: 0 14px;
+  font-family: inherit;
   font-weight: bold;
-  font-size: 1.2em;
-  margin: 5px;
+  font-size: clamp(13px, 1.12vw, 19px);
+  white-space: nowrap;
+  margin: 5px 0;
   cursor: pointer;
-  box-shadow: 0 5px #2fa04a;
+  box-shadow: 0 5px var(--hbd, #2fa04a);
   transition: transform 0.15s;
 }
+.button-row select { padding: 0 8px; max-width: 205px; }
+.button-row select option { color: #222; background: #fff; font-weight: normal; }
+.button-row button.tool-btn { min-width: 70px; }
+.button-row button.tool-btn.armed { background: #14692a; box-shadow: 0 5px #0b3f19; }
+.button-row button.tool-btn.muted { background: #e3e6e8; color: #9aa0a6; box-shadow: 0 5px #c9cdd0; pointer-events: none; }
+.button-row button#peekBtn { background: #6c5ce7; box-shadow: 0 5px #4b3fb5; min-width: 110px; }
+.button-row button:disabled { opacity: 0.55; cursor: not-allowed; }
+@media (max-width: 1280px){ .button-row { flex-wrap: wrap; } }
 .button-row button:hover { transform: scale(1.08); }
 
 
@@ -203,7 +220,7 @@ animation:blendPulse 1s infinite;
 /* ===================================================== */
 
 body{
-background:linear-gradient(180deg,#fff7fc,#f5f9ff);
+background:linear-gradient(180deg,var(--bg1,#fff7fc),var(--bg2,#f5f9ff)) fixed;
 }
 
 #right-panel{
@@ -436,8 +453,8 @@ box-sizing:border-box;
 
 /* ☁️ WHITE MARSHMALLOW TILES with twinkling sprinkles */
 .tile.grass{
-background:linear-gradient(135deg,#fef9ff,#e0f7ff);
-border:2px solid white;
+background:linear-gradient(135deg,var(--g1,#fef9ff),var(--g2,#e0f7ff));
+border:2px solid var(--gbd,white);
 border-radius:16px;
 box-shadow:inset 0 -4px 8px rgba(180,200,230,0.35), inset 0 3px 6px rgba(255,255,255,0.9);
 overflow:hidden;
@@ -449,10 +466,10 @@ position:absolute;
 inset:0;
 pointer-events:none;
 background:
-radial-gradient(circle, #ff8fc7 1.6px, transparent 2.2px),
-radial-gradient(circle, #7cc8ff 1.6px, transparent 2.2px),
-radial-gradient(circle, #ffd84d 1.6px, transparent 2.2px),
-radial-gradient(circle, #8be38b 1.6px, transparent 2.2px);
+radial-gradient(circle, var(--c1,#ff8fc7) 1.6px, transparent 2.2px),
+radial-gradient(circle, var(--c0,#7cc8ff) 1.6px, transparent 2.2px),
+radial-gradient(circle, var(--c3,#ffd84d) 1.6px, transparent 2.2px),
+radial-gradient(circle, var(--c2,#8be38b) 1.6px, transparent 2.2px);
 background-size:38px 38px, 46px 46px, 54px 54px, 62px 62px;
 background-position:4px 8px, 20px 30px, 34px 12px, 10px 44px;
 opacity:0.55;
@@ -472,7 +489,7 @@ z-index:1;
 font-size:80px;
 line-height:1;
 transform-origin:50% 100%;
-animation:candySquish 2s ease-in-out infinite;
+animation:var(--decoanim,candySquish) 2s ease-in-out infinite;
 }
 
 @keyframes candySquish{
@@ -490,10 +507,10 @@ inset -3px -4px 6px rgba(0,0,0,0.12),
 0 2px 4px rgba(0,0,0,0.1);
 }
 
-.tile.path.c0{ background-color:#4db8ff; }   /* sky blue */
-.tile.path.c1{ background-color:#ff6fb3; }   /* candy pink */
-.tile.path.c2{ background-color:#b266ff; }   /* purple */
-.tile.path.c3{ background-color:#ffec66; }   /* yellow */
+.tile.path.c0{ background-color:var(--c0,#4db8ff); }   /* sky blue */
+.tile.path.c1{ background-color:var(--c1,#ff6fb3); }   /* candy pink */
+.tile.path.c2{ background-color:var(--c2,#b266ff); }   /* purple */
+.tile.path.c3{ background-color:var(--c3,#ffec66); }   /* yellow */
 
 /* (no shine bubble on road tiles) */
 
@@ -539,7 +556,7 @@ animation:rainbowFloat 1.8s ease-in-out infinite;
 /* 🏁 START — peppermint candy stripes */
 .tile.start{
 border-radius:16px;
-background:repeating-linear-gradient(45deg, #ff4d8d 0 14px, #ffffff 14px 28px);
+background:repeating-linear-gradient(45deg, var(--c1,#ff4d8d) 0 14px, #ffffff 14px 28px);
 background-size:200% 200%;
 box-shadow:
 inset 4px 4px 8px rgba(255,255,255,0.6),
@@ -581,7 +598,7 @@ animation:goldTile 1.6s ease-in-out infinite;
 position:absolute;
 inset:0;
 border-radius:50%;
-background:conic-gradient(#ff6fb3, #ffec66, #4db8ff, #b266ff, #8be38b, #ff924c, #ff6fb3);
+background:conic-gradient(var(--c1,#ff6fb3), var(--c3,#ffec66), var(--c0,#4db8ff), var(--c2,#b266ff), #8be38b, #ff924c, var(--c1,#ff6fb3));
 border:4px solid white;
 box-sizing:border-box;
 box-shadow:inset 0 0 0 6px rgba(255,255,255,0.5);
@@ -1169,4 +1186,198 @@ width:100px;
 font-size:3rem;
 }
 
+}
+
+
+/* ===================================================== */
+/* 🎨 THEME EFFECTS                                       */
+/* ===================================================== */
+
+@keyframes decoSway{ 0%,100%{transform:rotate(-10deg)} 50%{transform:rotate(10deg)} }
+@keyframes decoBob{ 0%,100%{transform:translateY(0)} 50%{transform:translateY(-9px)} }
+@keyframes decoFloat{ 0%,100%{transform:translate(0,0)} 25%{transform:translate(6px,-8px)} 50%{transform:translate(0,-12px)} 75%{transform:translate(-6px,-6px)} }
+@keyframes decoHop{ 0%,55%,100%{transform:translateY(0)} 70%{transform:translateY(-18px) scale(1.05,0.95)} 85%{transform:translateY(0) scale(1.1,0.9)} }
+@keyframes decoJelly{ 0%,100%{transform:scale(1,1)} 30%{transform:scale(1.12,0.88)} 60%{transform:scale(0.92,1.1)} }
+@keyframes decoPulse{ 0%,100%{transform:scale(1)} 50%{transform:scale(1.14)} }
+@keyframes decoSpin{ from{transform:rotate(0)} to{transform:rotate(360deg)} }
+@keyframes decoSwing{ 0%,100%{transform:rotate(-16deg)} 50%{transform:rotate(16deg)} }
+@keyframes decoBounce{ 0%,100%{transform:translateY(0)} 40%{transform:translateY(-14px)} 55%{transform:translateY(0) scale(1.08,0.92)} }
+
+/* per-theme tile effects */
+#racetrack[data-fx="drift"] .tile.grass::before{
+background:
+radial-gradient(circle, var(--c1,#fff) 2.4px, transparent 3.4px),
+radial-gradient(circle, var(--c0,#fff) 1.8px, transparent 2.6px);
+background-size:30px 30px, 46px 46px;
+animation:driftDown 7s linear infinite;
+animation-delay:var(--td,0s);
+opacity:0.9;
+}
+@keyframes driftDown{ from{ background-position:0 0, 10px 0; } to{ background-position:14px 60px, -8px 92px; } }
+#racetrack[data-fx="rise"] .tile.grass::before{
+background:
+radial-gradient(circle, transparent 5px, var(--c0,#fff) 5.6px, transparent 7px),
+radial-gradient(circle, transparent 3px, var(--c1,#fff) 3.6px, transparent 5px);
+background-size:44px 44px, 60px 60px;
+animation:riseUpBg 6s linear infinite;
+animation-delay:var(--td,0s);
+opacity:0.85;
+}
+@keyframes riseUpBg{ from{ background-position:0 0, 10px 0; } to{ background-position:8px -88px, -6px -120px; } }
+#racetrack[data-fx="shimmer"] .tile.grass::after{
+content:"";
+position:absolute;
+inset:0;
+pointer-events:none;
+background:linear-gradient(120deg, transparent 25%, rgba(255,255,255,0.7), transparent 75%);
+transform:translateX(-120%);
+animation:blockShine 3.2s linear infinite;
+animation-delay:var(--td,0s);
+}
+@keyframes blockShine{ 0%{transform:translateX(-120%)} 35%,100%{transform:translateX(120%)} }
+#racetrack[data-fx="pulse"] .tile.grass{
+animation:tilePulse 3s ease-in-out infinite;
+animation-delay:var(--td,0s);
+}
+@keyframes tilePulse{ 0%,100%{filter:brightness(1)} 50%{filter:brightness(1.08) saturate(1.25)} }
+
+/* themed page background: drifting emoji pattern */
+body::before{
+content:"";
+position:fixed;
+inset:0;
+z-index:-1;
+pointer-events:none;
+background-image:var(--bgpat);
+background-size:160px 160px;
+animation:bgDrift 40s linear infinite;
+}
+@keyframes bgDrift{ to{ background-position:var(--bgmove,240px 160px); } }
+
+/* themed accents on the info boxes */
+#turnBadge{ border-color:var(--acc1,#ffc4e1); color:var(--txt,#6b3a5b); }
+#rollLabel{ border-color:var(--acc1,#ffc4e1); color:var(--txt,#6b3a5b); }
+.sp-title, .sp-steps, .toast-text, .results h2{ color:var(--txt,#6b3a5b); }
+
+/* ===================================================== */
+/* 🔄 FLIP BOX — tap the points box to read how to score  */
+/* ===================================================== */
+
+#legend{
+position:relative;
+padding:0;
+background:none;
+border:none;
+box-shadow:none;
+perspective:800px;
+cursor:pointer;
+}
+
+.flip-inner{
+position:relative;
+transform-style:preserve-3d;
+transition:transform 0.7s cubic-bezier(.3,1.3,.5,1);
+}
+
+#legend.flipped .flip-inner{ transform:rotateY(180deg); }
+
+.flip-front, .flip-back{
+box-sizing:border-box;
+background:white;
+border:4px solid var(--acc1,#ffc4e1);
+border-radius:18px;
+box-shadow:0 5px 14px rgba(255,111,179,0.2);
+backface-visibility:hidden;
+-webkit-backface-visibility:hidden;
+}
+
+.flip-front{
+position:relative;
+padding:8px 18px;
+min-width:200px;
+white-space:nowrap;
+}
+
+.flip-back{
+position:absolute;
+inset:0;
+transform:rotateY(180deg);
+padding:5px 6px;
+font-size:14px;
+line-height:1.3;
+white-space:nowrap;
+display:flex;
+flex-direction:column;
+justify-content:center;
+background:#fff9fd;
+}
+
+.flip-back .how-title{ font-size:16px; color:#ff2f8a; }
+.flip-back b{ color:#ff2f8a; }
+
+.flip-hint{
+position:absolute;
+right:8px;
+bottom:2px;
+font-size:12px;
+color:#aaa;
+font-weight:bold;
+}
+
+/* ===================================================== */
+/* 🚀 SWEET ROCKET                                        */
+/* ===================================================== */
+
+.tile.rocket .special-icon{
+filter:drop-shadow(0 0 8px #fff) drop-shadow(0 0 16px #ff6fb3);
+animation:rocketBob 1.3s ease-in-out infinite;
+}
+@keyframes rocketBob{
+0%,100%{ transform:translateY(2px) rotate(-6deg); }
+50%{ transform:translateY(-8px) rotate(6deg) scale(1.1); }
+}
+
+.sp-rays.rocket{ background:repeating-conic-gradient(#ff8fc7 0deg 10deg, #ffe66d 10deg 20deg, #7cc8ff 20deg 30deg, #c9a2ff 30deg 40deg); }
+
+/* tiles light up in sweet candy colours */
+.tile.candylight{
+z-index:4;
+overflow:visible;
+box-shadow:inset 0 0 0 6px var(--lc,#ff6fb3), 0 0 28px 12px var(--lc,#ff6fb3);
+filter:brightness(1.3) saturate(1.3);
+transform:scale(1.07);
+}
+.tile.cl-final{ animation:finalCandy 0.35s ease-in-out infinite alternate; }
+@keyframes finalCandy{
+from{ filter:brightness(1.2) saturate(1.3); transform:scale(1.04); }
+to{ filter:brightness(1.6) saturate(1.5); transform:scale(1.14) rotate(2deg); }
+}
+
+.move-tag{
+position:absolute;
+z-index:35;
+padding:2px 20px;
+border-radius:28px;
+background:white;
+border:6px solid #ff6fb3;
+color:#ff2f8a;
+font-size:46px;
+font-weight:bold;
+line-height:1.1;
+pointer-events:none;
+transform:translate(-50%,-50%);
+box-shadow:0 6px 14px rgba(0,0,0,0.25), 0 0 0 4px #ffe66d;
+animation:tagPop 0.5s cubic-bezier(.3,1.6,.5,1);
+}
+@keyframes tagPop{ from{ transform:translate(-50%,-50%) scale(0.3); } to{ transform:translate(-50%,-50%) scale(1); } }
+
+.under-rocket{
+position:absolute;
+left:50%;
+bottom:-26px;
+font-size:54px;
+transform:translateX(-50%) rotate(-45deg);
+filter:drop-shadow(0 0 10px #ff8fc7);
+z-index:-1;
+animation:rocketBob 0.5s ease-in-out infinite;
 }
